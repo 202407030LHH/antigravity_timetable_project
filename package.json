@@ -1,0 +1,15 @@
+{
+    "name": "timetable-app",
+    "version": "1.0.0",
+    "description": "학교 시간표 앱 with 사용자 계정",
+    "main": "server/server.js",
+    "scripts": {
+        "start": "node server/server.js"
+    },
+    "dependencies": {
+        "cors": "^2.8.5",
+        "express": "^4.18.2",
+        "express-session": "^1.17.3",
+        "sql.js": "^1.8.0"
+    }
+}
