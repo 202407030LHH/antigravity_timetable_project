@@ -16,6 +16,8 @@
             justify-content: space-between;
             align-items: center;
             margin-bottom: 1rem;
+            flex-wrap: wrap;
+            gap: 1rem;
         }
 
         .user-info {
@@ -26,6 +28,27 @@
 
         .user-info span {
             color: #666;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-links a {
+            padding: 0.5rem 1rem;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+        }
+
+        .nav-links a:hover {
+            background: #5849c4;
         }
 
         .logout-btn {
@@ -52,6 +75,9 @@
                 <p>수업을 추가하고 주간 일정을 관리하세요</p>
             </header>
             <div class="user-info">
+                <div class="nav-links">
+                    <a href="attendance.html">✅ 수강 체크</a>
+                </div>
                 <span id="userNickname"></span>
                 <button class="logout-btn" onclick="logout()">로그아웃</button>
             </div>

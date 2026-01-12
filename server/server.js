@@ -2,7 +2,7 @@ const express = require('express');
 const session = require('express-session');
 const cors = require('cors');
 const path = require('path');
-const { initializeDatabase, userQueries, scheduleQueries } = require('./database');
+const { initializeDatabase, userQueries, scheduleQueries, attendanceQueries, getTodayCode } = require('./database');
 
 const app = express();
 const PORT = 3000;
@@ -119,6 +119,45 @@ app.post('/api/schedule', requireAuth, (req, res) => {
     res.json(result);
 });
 
+// ============ 수강 체크 API ============
+
+// 오늘 수업 목록 + 체크 상태
+app.get('/api/attendance/today', requireAuth, (req, res) => {
+    const dayCode = req.query.day || getTodayCode();
+    const classes = attendanceQueries.getTodayClasses(req.session.user.id, dayCode);
+    res.json({ success: true, classes, today: dayCode });
+});
+
+// 이번 주 전체 수업 + 체크 상태
+app.get('/api/attendance/weekly', requireAuth, (req, res) => {
+    const classes = attendanceQueries.getWeeklyClasses(req.session.user.id);
+    res.json({ success: true, classes });
+});
+
+// 수업 체크/언체크 토글
+app.post('/api/attendance/check', requireAuth, (req, res) => {
+    const { courseName, day } = req.body;
+
+    if (!courseName || !day) {
+        return res.status(400).json({ success: false, message: '과목명과 요일이 필요합니다.' });
+    }
+
+    const result = attendanceQueries.toggleCheck(req.session.user.id, courseName, day);
+    res.json(result);
+});
+
+// 과목별 통계
+app.get('/api/attendance/stats', requireAuth, (req, res) => {
+    const stats = attendanceQueries.getStats(req.session.user.id);
+    res.json({ success: true, stats });
+});
+
+// 주간 초기화 (수동 트리거용)
+app.post('/api/attendance/weekly-reset', requireAdmin, (req, res) => {
+    const result = attendanceQueries.weeklyReset();
+    res.json(result);
+});
+
 // ============ 관리자 API ============
 
 // 모든 사용자 목록
@@ -135,13 +174,35 @@ app.get('/api/admin/schedule/:userId', requireAdmin, (req, res) => {
     res.json({ success: true, schedule, user });
 });
 
+// 특정 사용자 수강 현황 조회
+app.get('/api/admin/attendance/:userId', requireAdmin, (req, res) => {
+    const { userId } = req.params;
+    const attendance = attendanceQueries.getUserAttendance(userId);
+    const user = userQueries.getUser(userId);
+    res.json({ success: true, ...attendance, user });
+});
+
+// 주간 자동 초기화 체크 (서버 시작 시 일요일이면 실행)
+function checkWeeklyReset() {
+    const today = new Date();
+    if (today.getDay() === 0) { // 일요일
+        console.log('📅 주간 초기화 실행 중...');
+        attendanceQueries.weeklyReset();
+        console.log('✅ 주간 초기화 완료');
+    }
+}
+
 // 데이터베이스 초기화 및 서버 시작 (비동기)
 async function startServer() {
     await initializeDatabase();
 
+    // 주간 초기화 체크
+    checkWeeklyReset();
+
     app.listen(PORT, () => {
         console.log(`🚀 서버가 http://localhost:${PORT} 에서 실행 중입니다.`);
         console.log(`📝 로그인 페이지: http://localhost:${PORT}/login.html`);
+        console.log(`✅ 수강 체크: http://localhost:${PORT}/attendance.html`);
         console.log(`👤 관리자 계정: admin / admin123`);
     });
 }

@@ -7,6 +7,27 @@ const dbPath = path.join(__dirname, 'timetable.db');
 
 let db = null;
 
+// 현재 주의 월요일 날짜 구하기 (YYYY-MM-DD)
+function getWeekStart(date = new Date()) {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1); // 일요일이면 -6, 아니면 1
+    d.setDate(diff);
+    return d.toISOString().split('T')[0];
+}
+
+// 요일 코드를 숫자로 변환
+function getDayNumber(dayCode) {
+    const days = { 'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4, 'Fri': 5 };
+    return days[dayCode] || 0;
+}
+
+// 오늘 요일 코드 구하기
+function getTodayCode() {
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return days[new Date().getDay()];
+}
+
 // 데이터베이스 초기화 (비동기)
 async function initializeDatabase() {
     const SQL = await initSqlJs();
@@ -36,6 +57,31 @@ async function initializeDatabase() {
             user_id TEXT NOT NULL UNIQUE,
             schedule_json TEXT NOT NULL DEFAULT '[]',
             FOREIGN KEY (user_id) REFERENCES users(id)
+        )
+    `);
+
+    // 수강 체크 테이블 (주간 체크 기록)
+    db.run(`
+        CREATE TABLE IF NOT EXISTS attendance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            course_name TEXT NOT NULL,
+            day TEXT NOT NULL,
+            week_start TEXT NOT NULL,
+            checked INTEGER DEFAULT 0,
+            UNIQUE(user_id, course_name, day, week_start)
+        )
+    `);
+
+    // 과목별 누적 통계 테이블
+    db.run(`
+        CREATE TABLE IF NOT EXISTS attendance_stats (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            course_name TEXT NOT NULL,
+            total_checked INTEGER DEFAULT 0,
+            total_missed INTEGER DEFAULT 0,
+            UNIQUE(user_id, course_name)
         )
     `);
 
@@ -141,8 +187,172 @@ const scheduleQueries = {
     }
 };
 
+// 수강 체크 관련 함수들
+const attendanceQueries = {
+    // 오늘 수업 목록 + 체크 상태 조회
+    getTodayClasses: (userId, dayCode = null) => {
+        const today = dayCode || getTodayCode();
+        const weekStart = getWeekStart();
+
+        // 시간표에서 오늘 요일 수업 가져오기
+        const schedule = scheduleQueries.getSchedule(userId);
+        const todayClasses = schedule.filter(item => item.day === today);
+
+        // 각 수업의 체크 상태 확인
+        return todayClasses.map(cls => {
+            const result = db.exec(`
+                SELECT checked FROM attendance 
+                WHERE user_id = '${userId}' 
+                AND course_name = '${cls.courseName}' 
+                AND day = '${cls.day}' 
+                AND week_start = '${weekStart}'
+            `);
+            const checked = result.length > 0 && result[0].values.length > 0
+                ? result[0].values[0][0] === 1
+                : false;
+            return { ...cls, checked };
+        });
+    },
+
+    // 이번 주 모든 수업 체크 상태 조회
+    getWeeklyClasses: (userId) => {
+        const weekStart = getWeekStart();
+        const schedule = scheduleQueries.getSchedule(userId);
+
+        return schedule.map(cls => {
+            const result = db.exec(`
+                SELECT checked FROM attendance 
+                WHERE user_id = '${userId}' 
+                AND course_name = '${cls.courseName}' 
+                AND day = '${cls.day}' 
+                AND week_start = '${weekStart}'
+            `);
+            const checked = result.length > 0 && result[0].values.length > 0
+                ? result[0].values[0][0] === 1
+                : false;
+            return { ...cls, checked };
+        });
+    },
+
+    // 수업 체크/언체크 토글
+    toggleCheck: (userId, courseName, day) => {
+        const weekStart = getWeekStart();
+
+        // 현재 상태 확인
+        const result = db.exec(`
+            SELECT id, checked FROM attendance 
+            WHERE user_id = '${userId}' 
+            AND course_name = '${courseName}' 
+            AND day = '${day}' 
+            AND week_start = '${weekStart}'
+        `);
+
+        let newChecked;
+        if (result.length > 0 && result[0].values.length > 0) {
+            // 기존 레코드 업데이트
+            const currentChecked = result[0].values[0][1];
+            newChecked = currentChecked === 1 ? 0 : 1;
+            db.run(`UPDATE attendance SET checked = ? WHERE user_id = ? AND course_name = ? AND day = ? AND week_start = ?`,
+                [newChecked, userId, courseName, day, weekStart]);
+        } else {
+            // 새 레코드 생성 (체크됨 상태로)
+            newChecked = 1;
+            db.run(`INSERT INTO attendance (user_id, course_name, day, week_start, checked) VALUES (?, ?, ?, ?, ?)`,
+                [userId, courseName, day, weekStart, 1]);
+        }
+
+        saveDatabase();
+        return { success: true, checked: newChecked === 1 };
+    },
+
+    // 과목별 통계 조회
+    getStats: (userId) => {
+        const schedule = scheduleQueries.getSchedule(userId);
+        const uniqueCourses = [...new Set(schedule.map(s => s.courseName))];
+
+        return uniqueCourses.map(courseName => {
+            const result = db.exec(`
+                SELECT total_checked, total_missed FROM attendance_stats 
+                WHERE user_id = '${userId}' AND course_name = '${courseName}'
+            `);
+
+            if (result.length > 0 && result[0].values.length > 0) {
+                return {
+                    courseName,
+                    totalChecked: result[0].values[0][0],
+                    totalMissed: result[0].values[0][1],
+                    total: 16
+                };
+            }
+            return { courseName, totalChecked: 0, totalMissed: 0, total: 16 };
+        });
+    },
+
+    // 주간 초기화 (매주 일요일 실행)
+    weeklyReset: () => {
+        const lastWeekStart = getWeekStart(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+
+        // 지난 주 데이터 기반으로 통계 업데이트
+        const users = userQueries.getAllUsers();
+
+        users.forEach(user => {
+            const schedule = scheduleQueries.getSchedule(user.id);
+
+            schedule.forEach(cls => {
+                const result = db.exec(`
+                    SELECT checked FROM attendance 
+                    WHERE user_id = '${user.id}' 
+                    AND course_name = '${cls.courseName}' 
+                    AND day = '${cls.day}' 
+                    AND week_start = '${lastWeekStart}'
+                `);
+
+                const checked = result.length > 0 && result[0].values.length > 0
+                    ? result[0].values[0][0] === 1
+                    : false;
+
+                // 통계 업데이트
+                const statsResult = db.exec(`
+                    SELECT id FROM attendance_stats 
+                    WHERE user_id = '${user.id}' AND course_name = '${cls.courseName}'
+                `);
+
+                if (statsResult.length > 0 && statsResult[0].values.length > 0) {
+                    if (checked) {
+                        db.run(`UPDATE attendance_stats SET total_checked = total_checked + 1 
+                            WHERE user_id = ? AND course_name = ?`, [user.id, cls.courseName]);
+                    } else {
+                        db.run(`UPDATE attendance_stats SET total_missed = total_missed + 1 
+                            WHERE user_id = ? AND course_name = ?`, [user.id, cls.courseName]);
+                    }
+                } else {
+                    db.run(`INSERT INTO attendance_stats (user_id, course_name, total_checked, total_missed) 
+                        VALUES (?, ?, ?, ?)`, [user.id, cls.courseName, checked ? 1 : 0, checked ? 0 : 1]);
+                }
+            });
+        });
+
+        saveDatabase();
+        return { success: true };
+    },
+
+    // 관리자용: 사용자별 수강 현황
+    getUserAttendance: (userId) => {
+        const weeklyClasses = attendanceQueries.getWeeklyClasses(userId);
+        const stats = attendanceQueries.getStats(userId);
+
+        const checked = weeklyClasses.filter(c => c.checked);
+        const unchecked = weeklyClasses.filter(c => !c.checked);
+
+        return { checked, unchecked, stats };
+    }
+};
+
 module.exports = {
     initializeDatabase,
     userQueries,
-    scheduleQueries
+    scheduleQueries,
+    attendanceQueries,
+    getWeekStart,
+    getTodayCode
 };

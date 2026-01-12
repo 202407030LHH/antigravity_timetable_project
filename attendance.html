@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수강 체크 - 학교 시간표</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+    <style>
+        .nav-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .user-info span {
+            color: #666;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-links a,
+        .logout-btn {
+            padding: 0.5rem 1rem;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+        }
+
+        .nav-links a:hover,
+        .logout-btn:hover {
+            background: #5849c4;
+        }
+
+        .logout-btn {
+            background: #e74c3c;
+        }
+
+        .logout-btn:hover {
+            background: #c0392b;
+        }
+
+        .day-selector {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .day-btn {
+            padding: 0.6rem 1.2rem;
+            border: 2px solid #ddd;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .day-btn:hover {
+            border-color: var(--primary-color);
+        }
+
+        .day-btn.active {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        .attendance-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 768px) {
+            .attendance-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .attendance-section {
+            background: rgba(255, 255, 255, 0.7);
+            padding: 1.5rem;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.8);
+        }
+
+        .attendance-section h3 {
+            margin: 0 0 1rem 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .section-unchecked h3 {
+            color: #e74c3c;
+        }
+
+        .section-checked h3 {
+            color: #27ae60;
+        }
+
+        .class-item {
+            display: flex;
+            align-items: center;
+            padding: 1rem;
+            background: white;
+            border-radius: 10px;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-left: 4px solid transparent;
+        }
+
+        .class-item:hover {
+            transform: translateX(5px);
+        }
+
+        .class-item.checked {
+            border-left-color: #27ae60;
+            background: #f0fff4;
+        }
+
+        .class-item.unchecked {
+            border-left-color: #e74c3c;
+        }
+
+        .class-checkbox {
+            width: 24px;
+            height: 24px;
+            margin-right: 1rem;
+            cursor: pointer;
+            accent-color: #27ae60;
+        }
+
+        .class-info {
+            flex: 1;
+        }
+
+        .class-name {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .class-details {
+            font-size: 0.85rem;
+            color: #666;
+            margin-top: 0.3rem;
+        }
+
+        .color-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 0.5rem;
+        }
+
+        .stats-section {
+            margin-top: 2rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 1rem;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .stat-course {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            color: #333;
+        }
+
+        .stat-progress {
+            height: 8px;
+            background: #eee;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 0.5rem 0;
+        }
+
+        .stat-progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #27ae60, #2ecc71);
+            transition: width 0.3s;
+        }
+
+        .stat-numbers {
+            font-size: 0.85rem;
+            color: #666;
+        }
+
+        .stat-numbers .checked-count {
+            color: #27ae60;
+            font-weight: 600;
+        }
+
+        .stat-numbers .missed-count {
+            color: #e74c3c;
+            font-weight: 600;
+        }
+
+        .empty-message {
+            text-align: center;
+            color: #888;
+            padding: 2rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app-container">
+        <div class="nav-bar">
+            <header>
+                <h1>✅ 수강 체크</h1>
+                <p>오늘 들은 강의를 체크하세요</p>
+            </header>
+            <div class="user-info">
+                <div class="nav-links">
+                    <a href="index.html">📅 시간표</a>
+                </div>
+                <span id="userNickname"></span>
+                <button class="logout-btn" onclick="logout()">로그아웃</button>
+            </div>
+        </div>
+
+        <div class="day-selector">
+            <button class="day-btn" data-day="Mon">월</button>
+            <button class="day-btn" data-day="Tue">화</button>
+            <button class="day-btn" data-day="Wed">수</button>
+            <button class="day-btn" data-day="Thu">목</button>
+            <button class="day-btn" data-day="Fri">금</button>
+        </div>
+
+        <div class="attendance-container">
+            <div class="attendance-section section-unchecked">
+                <h3>❌ 미수강</h3>
+                <div id="uncheckedList"></div>
+            </div>
+            <div class="attendance-section section-checked">
+                <h3>✅ 수강 완료</h3>
+                <div id="checkedList"></div>
+            </div>
+        </div>
+
+        <div class="attendance-section stats-section">
+            <h3>📊 과목별 통계 (16회 기준)</h3>
+            <div class="stats-grid" id="statsGrid"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentDay = null;
+        let classes = [];
+
+        // 요일 코드 → 한글
+        const dayNames = {
+            'Mon': '월요일', 'Tue': '화요일', 'Wed': '수요일',
+            'Thu': '목요일', 'Fri': '금요일'
+        };
+
+        // 로그인 확인
+        async function checkAuth() {
+            try {
+                const response = await fetch('/api/me', { credentials: 'include' });
+                const data = await response.json();
+
+                if (!data.success || !data.user) {
+                    window.location.href = 'login.html';
+                    return null;
+                }
+
+                document.getElementById('userNickname').textContent = `${data.user.nickname}님`;
+                return data.user;
+            } catch (error) {
+                window.location.href = 'login.html';
+                return null;
+            }
+        }
+
+        // 오늘 요일 구하기
+        function getTodayCode() {
+            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            return days[new Date().getDay()];
+        }
+
+        // 수업 목록 로드
+        async function loadClasses(dayCode) {
+            try {
+                const response = await fetch(`/api/attendance/today?day=${dayCode}`, { credentials: 'include' });
+                const data = await response.json();
+
+                if (data.success) {
+                    classes = data.classes;
+                    renderClasses();
+                }
+            } catch (error) {
+                console.error('Failed to load classes:', error);
+            }
+        }
+
+        // 수업 목록 렌더링
+        function renderClasses() {
+            const uncheckedList = document.getElementById('uncheckedList');
+            const checkedList = document.getElementById('checkedList');
+
+            const unchecked = classes.filter(c => !c.checked);
+            const checked = classes.filter(c => c.checked);
+
+            uncheckedList.innerHTML = unchecked.length > 0
+                ? unchecked.map(c => createClassItem(c)).join('')
+                : '<div class="empty-message">모든 수업을 완료했습니다! 🎉</div>';
+
+            checkedList.innerHTML = checked.length > 0
+                ? checked.map(c => createClassItem(c)).join('')
+                : '<div class="empty-message">아직 체크한 수업이 없습니다</div>';
+        }
+
+        // 수업 아이템 생성
+        function createClassItem(cls) {
+            return `
+                <div class="class-item ${cls.checked ? 'checked' : 'unchecked'}" 
+                     onclick="toggleCheck('${cls.courseName}', '${cls.day}')">
+                    <input type="checkbox" class="class-checkbox" 
+                           ${cls.checked ? 'checked' : ''} 
+                           onclick="event.stopPropagation(); toggleCheck('${cls.courseName}', '${cls.day}')">
+                    <span class="color-dot" style="background-color: ${cls.color}"></span>
+                    <div class="class-info">
+                        <div class="class-name">${cls.courseName}</div>
+                        <div class="class-details">${cls.startTime}:00 ~ ${cls.endTime}:00 | ${cls.room}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 체크 토글
+        async function toggleCheck(courseName, day) {
+            try {
+                const response = await fetch('/api/attendance/check', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ courseName, day })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    // 로컬 상태 업데이트
+                    const cls = classes.find(c => c.courseName === courseName && c.day === day);
+                    if (cls) {
+                        cls.checked = data.checked;
+                    }
+                    renderClasses();
+                }
+            } catch (error) {
+                console.error('Failed to toggle check:', error);
+            }
+        }
+
+        // 통계 로드
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/attendance/stats', { credentials: 'include' });
+                const data = await response.json();
+
+                if (data.success) {
+                    renderStats(data.stats);
+                }
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+
+        // 통계 렌더링
+        function renderStats(stats) {
+            const grid = document.getElementById('statsGrid');
+
+            if (stats.length === 0) {
+                grid.innerHTML = '<div class="empty-message">시간표에 등록된 과목이 없습니다</div>';
+                return;
+            }
+
+            grid.innerHTML = stats.map(stat => {
+                const percentage = Math.round((stat.totalChecked / stat.total) * 100) || 0;
+                return `
+                    <div class="stat-card">
+                        <div class="stat-course">${stat.courseName}</div>
+                        <div class="stat-progress">
+                            <div class="stat-progress-bar" style="width: ${percentage}%"></div>
+                        </div>
+                        <div class="stat-numbers">
+                            <span class="checked-count">${stat.totalChecked}회 수강</span> / 
+                            <span class="missed-count">${stat.totalMissed}회 미수강</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 요일 버튼 클릭
+        function selectDay(dayCode) {
+            currentDay = dayCode;
+            document.querySelectorAll('.day-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.day === dayCode);
+            });
+            loadClasses(dayCode);
+        }
+
+        // 로그아웃
+        async function logout() {
+            await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+            window.location.href = 'login.html';
+        }
+
+        // 초기화
+        async function init() {
+            const user = await checkAuth();
+            if (!user) return;
+
+            // 요일 버튼 이벤트
+            document.querySelectorAll('.day-btn').forEach(btn => {
+                btn.addEventListener('click', () => selectDay(btn.dataset.day));
+            });
+
+            // 오늘 요일 선택
+            let today = getTodayCode();
+            if (today === 'Sun' || today === 'Sat') {
+                today = 'Mon'; // 주말이면 월요일
+            }
+            selectDay(today);
+
+            // 통계 로드
+            loadStats();
+        }
+
+        init();
+    </script>
+</body>
+
+</html>
