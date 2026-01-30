@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>게시판 - 학교 시간표</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+    <style>
+        .nav-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .user-info span {
+            color: #666;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-links a,
+        .logout-btn,
+        .write-btn {
+            padding: 0.5rem 1rem;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+        }
+
+        .nav-links a:hover,
+        .write-btn:hover {
+            background: #5849c4;
+        }
+
+        .logout-btn {
+            background: #e74c3c;
+        }
+
+        .logout-btn:hover {
+            background: #c0392b;
+        }
+
+        .write-btn {
+            background: #27ae60;
+        }
+
+        .write-btn:hover {
+            background: #229954;
+        }
+
+        .board-container {
+            background: rgba(255, 255, 255, 0.7);
+            padding: 2rem;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.8);
+        }
+
+        .post-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .post-item {
+            background: white;
+            padding: 1.2rem;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-left: 4px solid var(--primary-color);
+        }
+
+        .post-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .post-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .post-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .post-meta {
+            display: flex;
+            gap: 1rem;
+            font-size: 0.85rem;
+            color: #888;
+        }
+
+        .post-author {
+            color: var(--primary-color);
+            font-weight: 500;
+        }
+
+        .comment-count {
+            color: #27ae60;
+        }
+
+        .empty-message {
+            text-align: center;
+            color: #888;
+            padding: 3rem;
+        }
+
+        /* 모달 스타일 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 16px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .modal-header h2 {
+            margin: 0;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #888;
+        }
+
+        .close-btn:hover {
+            color: #333;
+        }
+
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+            color: #333;
+        }
+
+        .form-group input,
+        .form-group textarea {
+            width: 100%;
+            padding: 0.8rem;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+
+        .form-group textarea {
+            min-height: 150px;
+            resize: vertical;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: auto;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 0.8rem;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .submit-btn:hover {
+            background: #5849c4;
+        }
+
+        /* 게시글 상세 */
+        .post-detail {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 1.5rem;
+        }
+
+        .post-detail-header {
+            border-bottom: 2px solid #f0f0f0;
+            padding-bottom: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .post-detail-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        .post-detail-meta {
+            display: flex;
+            gap: 1rem;
+            color: #888;
+            font-size: 0.9rem;
+        }
+
+        .post-detail-content {
+            line-height: 1.8;
+            color: #333;
+            margin-bottom: 1.5rem;
+            white-space: pre-wrap;
+        }
+
+        .post-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .delete-post-btn {
+            padding: 0.5rem 1rem;
+            background: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .delete-post-btn:hover {
+            background: #c0392b;
+        }
+
+        .back-btn {
+            padding: 0.5rem 1rem;
+            background: #95a5a6;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .back-btn:hover {
+            background: #7f8c8d;
+        }
+
+        /* 댓글 */
+        .comments-section {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+        }
+
+        .comments-section h3 {
+            margin-top: 0;
+            margin-bottom: 1rem;
+        }
+
+        .comment-form {
+            margin-bottom: 1.5rem;
+        }
+
+        .comment-form textarea {
+            width: 100%;
+            padding: 0.8rem;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            min-height: 80px;
+            resize: vertical;
+            font-family: inherit;
+        }
+
+        .comment-submit-btn {
+            margin-top: 0.5rem;
+            padding: 0.6rem 1.5rem;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .comment-submit-btn:hover {
+            background: #5849c4;
+        }
+
+        .comment-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .comment-item {
+            padding: 1rem;
+            background: #f9f9f9;
+            border-radius: 8px;
+            border-left: 3px solid #ddd;
+        }
+
+        .comment-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+        }
+
+        .comment-author {
+            font-weight: 500;
+            color: #666;
+        }
+
+        .comment-date {
+            font-size: 0.85rem;
+            color: #999;
+        }
+
+        .comment-content {
+            color: #333;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app-container">
+        <div class="nav-bar">
+            <header>
+                <h1>💬 게시판</h1>
+                <p>자유롭게 소통하세요</p>
+            </header>
+            <div class="user-info">
+                <div class="nav-links">
+                    <a href="index.html">📅 시간표</a>
+                    <a href="attendance.html">✅ 수강 체크</a>
+                </div>
+                <span id="userNickname"></span>
+                <button class="logout-btn" onclick="logout()">로그아웃</button>
+            </div>
+        </div>
+
+        <!-- 게시글 목록 -->
+        <div id="postListView" class="board-container">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 style="margin: 0;">📋 전체 게시글</h2>
+                <button class="write-btn" onclick="openWriteModal()">✏️ 글쓰기</button>
+            </div>
+            <div class="post-list" id="postList">
+                <div class="empty-message">로딩 중...</div>
+            </div>
+        </div>
+
+        <!-- 게시글 상세 -->
+        <div id="postDetailView" style="display: none;">
+            <div class="post-detail">
+                <div class="post-detail-header">
+                    <div class="post-detail-title" id="detailTitle"></div>
+                    <div class="post-detail-meta">
+                        <span id="detailAuthor"></span>
+                        <span id="detailDate"></span>
+                    </div>
+                </div>
+                <div class="post-detail-content" id="detailContent"></div>
+                <div class="post-actions">
+                    <button class="back-btn" onclick="showPostList()">← 목록으로</button>
+                    <button class="delete-post-btn" id="deletePostBtn" style="display: none;"
+                        onclick="deletePost()">삭제</button>
+                </div>
+            </div>
+
+            <div class="comments-section">
+                <h3>💬 댓글 <span id="commentCount"></span></h3>
+                <div class="comment-form">
+                    <textarea id="commentInput" placeholder="댓글은 익명으로 작성됩니다"></textarea>
+                    <button class="comment-submit-btn" onclick="submitComment()">댓글 작성</button>
+                </div>
+                <div class="comment-list" id="commentList"></div>
+            </div>
+        </div>
+
+        <!-- 글쓰기 모달 -->
+        <div id="writeModal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>✏️ 글쓰기</h2>
+                    <button class="close-btn" onclick="closeWriteModal()">×</button>
+                </div>
+                <form id="writeForm" onsubmit="submitPost(event)">
+                    <div class="form-group">
+                        <label for="postTitle">제목</label>
+                        <input type="text" id="postTitle" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="postContent">내용</label>
+                        <textarea id="postContent" required></textarea>
+                    </div>
+                    <div class="form-group checkbox-group">
+                        <input type="checkbox" id="isAnonymous">
+                        <label for="isAnonymous" style="margin: 0;">익명으로 작성</label>
+                    </div>
+                    <button type="submit" class="submit-btn">작성 완료</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        let currentPostId = null;
+
+        // 로그인 확인
+        async function checkAuth() {
+            try {
+                const response = await fetch('/api/me', { credentials: 'include' });
+                const data = await response.json();
+
+                if (!data.success || !data.user) {
+                    window.location.href = 'login.html';
+                    return null;
+                }
+
+                currentUser = data.user;
+                document.getElementById('userNickname').textContent = `${data.user.nickname}님`;
+                return data.user;
+            } catch (error) {
+                window.location.href = 'login.html';
+                return null;
+            }
+        }
+
+        // 게시글 목록 로드
+        async function loadPosts() {
+            try {
+                const response = await fetch('/api/board/posts', { credentials: 'include' });
+                const data = await response.json();
+
+                const postList = document.getElementById('postList');
+
+                if (data.success && data.posts.length > 0) {
+                    postList.innerHTML = data.posts.map(post => `
+                        <div class="post-item" onclick="viewPost(${post.id})">
+                            <div class="post-header">
+                                <div class="post-title">${post.title}</div>
+                            </div>
+                            <div class="post-meta">
+                                <span class="post-author">${post.author}</span>
+                                <span>${formatDate(post.created_at)}</span>
+                                <span class="comment-count">💬 ${post.commentCount}</span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    postList.innerHTML = '<div class="empty-message">아직 게시글이 없습니다</div>';
+                }
+            } catch (error) {
+                console.error('Failed to load posts:', error);
+            }
+        }
+
+        // 게시글 상세 보기
+        async function viewPost(postId) {
+            currentPostId = postId;
+
+            try {
+                const response = await fetch(`/api/board/posts/${postId}`, { credentials: 'include' });
+                const data = await response.json();
+
+                if (data.success) {
+                    document.getElementById('detailTitle').textContent = data.post.title;
+                    document.getElementById('detailAuthor').textContent = data.post.author;
+                    document.getElementById('detailDate').textContent = formatDate(data.post.created_at);
+                    document.getElementById('detailContent').textContent = data.post.content;
+
+                    // 삭제 버튼 표시 (관리자 또는 작성자)
+                    const deleteBtn = document.getElementById('deletePostBtn');
+                    if (currentUser.is_admin === 1 || data.post.user_id === currentUser.id) {
+                        deleteBtn.style.display = 'inline-block';
+                    } else {
+                        deleteBtn.style.display = 'none';
+                    }
+
+                    // 댓글 표시
+                    renderComments(data.comments);
+
+                    // 뷰 전환
+                    document.getElementById('postListView').style.display = 'none';
+                    document.getElementById('postDetailView').style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Failed to load post:', error);
+            }
+        }
+
+        // 댓글 렌더링
+        function renderComments(comments) {
+            const commentList = document.getElementById('commentList');
+            document.getElementById('commentCount').textContent = `(${comments.length})`;
+
+            if (comments.length > 0) {
+                commentList.innerHTML = comments.map(comment => `
+                    <div class="comment-item">
+                        <div class="comment-header">
+                            <span class="comment-author">${comment.author}</span>
+                            <span class="comment-date">${formatDate(comment.created_at)}</span>
+                        </div>
+                        <div class="comment-content">${comment.content}</div>
+                    </div>
+                `).join('');
+            } else {
+                commentList.innerHTML = '<div class="empty-message">첫 댓글을 남겨보세요</div>';
+            }
+        }
+
+        // 목록으로 돌아가기
+        function showPostList() {
+            document.getElementById('postListView').style.display = 'block';
+            document.getElementById('postDetailView').style.display = 'none';
+            document.getElementById('commentInput').value = '';
+            loadPosts();
+        }
+
+        // 글쓰기 모달
+        function openWriteModal() {
+            document.getElementById('writeModal').classList.add('active');
+        }
+
+        function closeWriteModal() {
+            document.getElementById('writeModal').classList.remove('active');
+            document.getElementById('writeForm').reset();
+        }
+
+        // 게시글 작성
+        async function submitPost(event) {
+            event.preventDefault();
+
+            const title = document.getElementById('postTitle').value;
+            const content = document.getElementById('postContent').value;
+            const isAnonymous = document.getElementById('isAnonymous').checked;
+
+            try {
+                const response = await fetch('/api/board/posts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ title, content, isAnonymous })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    closeWriteModal();
+                    loadPosts();
+                }
+            } catch (error) {
+                console.error('Failed to create post:', error);
+            }
+        }
+
+        // 게시글 삭제
+        async function deletePost() {
+            if (!confirm('정말 삭제하시겠습니까?')) return;
+
+            try {
+                const response = await fetch(`/api/board/posts/${currentPostId}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    showPostList();
+                }
+            } catch (error) {
+                console.error('Failed to delete post:', error);
+            }
+        }
+
+        // 댓글 작성
+        async function submitComment() {
+            const content = document.getElementById('commentInput').value.trim();
+
+            if (!content) {
+                alert('댓글 내용을 입력해주세요');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/board/posts/${currentPostId}/comments`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ content })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    document.getElementById('commentInput').value = '';
+                    viewPost(currentPostId); // 새로고침
+                }
+            } catch (error) {
+                console.error('Failed to create comment:', error);
+            }
+        }
+
+        // 날짜 포맷
+        function formatDate(isoString) {
+            const date = new Date(isoString);
+            const now = new Date();
+            const diff = now - date;
+            const minutes = Math.floor(diff / 60000);
+            const hours = Math.floor(minutes / 60);
+            const days = Math.floor(hours / 24);
+
+            if (minutes < 1) return '방금 전';
+            if (minutes < 60) return `${minutes}분 전`;
+            if (hours < 24) return `${hours}시간 전`;
+            if (days < 7) return `${days}일 전`;
+
+            return date.toLocaleDateString('ko-KR');
+        }
+
+        // 로그아웃
+        async function logout() {
+            await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+            window.location.href = 'login.html';
+        }
+
+        // 초기화
+        async function init() {
+            const user = await checkAuth();
+            if (!user) return;
+
+            loadPosts();
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

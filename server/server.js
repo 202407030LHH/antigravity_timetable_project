@@ -2,7 +2,7 @@ const express = require('express');
 const session = require('express-session');
 const cors = require('cors');
 const path = require('path');
-const { initializeDatabase, userQueries, scheduleQueries, attendanceQueries, getTodayCode } = require('./database');
+const { initializeDatabase, userQueries, scheduleQueries, attendanceQueries, boardQueries, getTodayCode } = require('./database');
 
 const app = express();
 const PORT = 3000;
@@ -155,6 +155,79 @@ app.get('/api/attendance/stats', requireAuth, (req, res) => {
 // 주간 초기화 (수동 트리거용)
 app.post('/api/attendance/weekly-reset', requireAdmin, (req, res) => {
     const result = attendanceQueries.weeklyReset();
+    res.json(result);
+});
+
+// ============ 게시판 API ============
+
+// 모든 게시글 조회
+app.get('/api/board/posts', requireAuth, (req, res) => {
+    const posts = boardQueries.getAllPosts();
+
+    // 각 게시글의 댓글 개수 추가
+    const postsWithComments = posts.map(post => ({
+        ...post,
+        commentCount: boardQueries.getCommentCount(post.id)
+    }));
+
+    res.json({ success: true, posts: postsWithComments });
+});
+
+// 특정 게시글 조회
+app.get('/api/board/posts/:postId', requireAuth, (req, res) => {
+    const { postId } = req.params;
+    const post = boardQueries.getPost(postId);
+
+    if (!post) {
+        return res.status(404).json({ success: false, message: '게시글을 찾을 수 없습니다.' });
+    }
+
+    const isAdmin = req.session.user.is_admin === 1;
+    const comments = boardQueries.getComments(postId, isAdmin);
+
+    res.json({ success: true, post, comments });
+});
+
+// 게시글 작성
+app.post('/api/board/posts', requireAuth, (req, res) => {
+    const { title, content, isAnonymous } = req.body;
+
+    if (!title || !content) {
+        return res.status(400).json({ success: false, message: '제목과 내용을 입력해주세요.' });
+    }
+
+    const postId = boardQueries.createPost(req.session.user.id, title, content, isAnonymous);
+    res.json({ success: true, postId });
+});
+
+// 게시글 삭제 (관리자 또는 작성자)
+app.delete('/api/board/posts/:postId', requireAuth, (req, res) => {
+    const { postId } = req.params;
+    const post = boardQueries.getPost(postId);
+
+    if (!post) {
+        return res.status(404).json({ success: false, message: '게시글을 찾을 수 없습니다.' });
+    }
+
+    // 관리자이거나 작성자인 경우에만 삭제 가능
+    if (req.session.user.is_admin !== 1 && post.user_id !== req.session.user.id) {
+        return res.status(403).json({ success: false, message: '삭제 권한이 없습니다.' });
+    }
+
+    const result = boardQueries.deletePost(postId);
+    res.json(result);
+});
+
+// 댓글 작성
+app.post('/api/board/posts/:postId/comments', requireAuth, (req, res) => {
+    const { postId } = req.params;
+    const { content } = req.body;
+
+    if (!content) {
+        return res.status(400).json({ success: false, message: '댓글 내용을 입력해주세요.' });
+    }
+
+    const result = boardQueries.createComment(postId, req.session.user.id, content);
     res.json(result);
 });
 

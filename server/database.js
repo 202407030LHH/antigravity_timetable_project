@@ -85,6 +85,32 @@ async function initializeDatabase() {
         )
     `);
 
+    // 게시판 테이블
+    db.run(`
+        CREATE TABLE IF NOT EXISTS board_posts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            is_anonymous INTEGER DEFAULT 0,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        )
+    `);
+
+    // 댓글 테이블
+    db.run(`
+        CREATE TABLE IF NOT EXISTS board_comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            post_id INTEGER NOT NULL,
+            user_id TEXT NOT NULL,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (post_id) REFERENCES board_posts(id),
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        )
+    `);
+
     // 기본 관리자 계정 생성 (없으면)
     const adminResult = db.exec("SELECT id FROM users WHERE id = 'admin'");
     if (adminResult.length === 0) {
@@ -348,11 +374,127 @@ const attendanceQueries = {
     }
 };
 
+// 게시판 관련 함수들
+const boardQueries = {
+    // 모든 게시글 조회 (최신순)
+    getAllPosts: () => {
+        const result = db.exec(`
+            SELECT p.id, p.user_id, p.title, p.content, p.is_anonymous, p.created_at, u.nickname
+            FROM board_posts p
+            JOIN users u ON p.user_id = u.id
+            ORDER BY p.id DESC
+        `);
+
+        if (result.length > 0 && result[0].values.length > 0) {
+            return result[0].values.map(row => ({
+                id: row[0],
+                user_id: row[1],
+                title: row[2],
+                content: row[3],
+                is_anonymous: row[4] === 1,
+                created_at: row[5],
+                nickname: row[6],
+                author: row[4] === 1 ? '익명' : row[6] // 익명이면 '익명', 아니면 닉네임
+            }));
+        }
+        return [];
+    },
+
+    // 특정 게시글 조회
+    getPost: (postId) => {
+        const result = db.exec(`
+            SELECT p.id, p.user_id, p.title, p.content, p.is_anonymous, p.created_at, u.nickname
+            FROM board_posts p
+            JOIN users u ON p.user_id = u.id
+            WHERE p.id = ${postId}
+        `);
+
+        if (result.length > 0 && result[0].values.length > 0) {
+            const row = result[0].values[0];
+            return {
+                id: row[0],
+                user_id: row[1],
+                title: row[2],
+                content: row[3],
+                is_anonymous: row[4] === 1,
+                created_at: row[5],
+                nickname: row[6],
+                author: row[4] === 1 ? '익명' : row[6]
+            };
+        }
+        return null;
+    },
+
+    // 게시글 작성
+    createPost: (userId, title, content, isAnonymous) => {
+        const createdAt = new Date().toISOString();
+        db.run(`INSERT INTO board_posts (user_id, title, content, is_anonymous, created_at) VALUES (?, ?, ?, ?, ?)`,
+            [userId, title, content, isAnonymous ? 1 : 0, createdAt]);
+        saveDatabase();
+
+        // 방금 생성된 게시글 ID 가져오기
+        const result = db.exec(`SELECT last_insert_rowid()`);
+        return result[0].values[0][0];
+    },
+
+    // 게시글 삭제 (관리자용)
+    deletePost: (postId) => {
+        // 댓글도 함께 삭제
+        db.run(`DELETE FROM board_comments WHERE post_id = ?`, [postId]);
+        db.run(`DELETE FROM board_posts WHERE id = ?`, [postId]);
+        saveDatabase();
+        return { success: true };
+    },
+
+    // 댓글 조회
+    getComments: (postId, isAdmin = false) => {
+        const result = db.exec(`
+            SELECT c.id, c.user_id, c.content, c.created_at, u.nickname
+            FROM board_comments c
+            JOIN users u ON c.user_id = u.id
+            WHERE c.post_id = ${postId}
+            ORDER BY c.id ASC
+        `);
+
+        if (result.length > 0 && result[0].values.length > 0) {
+            return result[0].values.map(row => ({
+                id: row[0],
+                user_id: row[1],
+                content: row[2],
+                created_at: row[3],
+                nickname: row[4],
+                // 관리자면 "익명(user_id)", 일반 사용자면 "익명"
+                author: isAdmin ? `익명(${row[1]})` : '익명'
+            }));
+        }
+        return [];
+    },
+
+    // 댓글 작성 (항상 익명)
+    createComment: (postId, userId, content) => {
+        const createdAt = new Date().toISOString();
+        db.run(`INSERT INTO board_comments (post_id, user_id, content, created_at) VALUES (?, ?, ?, ?)`,
+            [postId, userId, content, createdAt]);
+        saveDatabase();
+        return { success: true };
+    },
+
+    // 댓글 개수 조회
+    getCommentCount: (postId) => {
+        const result = db.exec(`SELECT COUNT(*) FROM board_comments WHERE post_id = ${postId}`);
+        if (result.length > 0 && result[0].values.length > 0) {
+            return result[0].values[0][0];
+        }
+        return 0;
+    }
+};
+
 module.exports = {
     initializeDatabase,
     userQueries,
     scheduleQueries,
     attendanceQueries,
+    boardQueries,
     getWeekStart,
     getTodayCode
 };
