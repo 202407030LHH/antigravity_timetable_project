@@ -317,9 +317,33 @@
 
         <div class="admin-layout">
             <div class="user-list">
-                <h3>👥 사용자 목록</h3>
-                <div id="userListContainer">
-                    <div class="no-users">로딩 중...</div>
+                <div class="tabs" style="margin-bottom: 1rem;">
+                    <button class="tab-btn active" onclick="switchAdminView('users')"
+                        style="flex: 1; padding: 0.5rem;">👥 사용자</button>
+                    <button class="tab-btn" onclick="switchAdminView('board')" style="flex: 1; padding: 0.5rem;">💬
+                        게시판</button>
+                </div>
+
+                <!-- 사용자 목록 -->
+                <div id="userListSection">
+                    <h3>👥 사용자 목록</h3>
+                    <div id="userListContainer">
+                        <div class="no-users">로딩 중...</div>
+                    </div>
+                </div>
+
+                <!-- 게시판 통계 -->
+                <div id="boardStatsSection" style="display: none;">
+                    <h3>💬 게시판 통계</h3>
+                    <div style="background: white; padding: 1rem; border-radius: 8px; margin-bottom: 0.5rem;">
+                        <div style="font-size: 0.9rem; color: #666;">총 게시글</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary-color);" id="totalPosts">0
+                        </div>
+                    </div>
+                    <div style="background: white; padding: 1rem; border-radius: 8px;">
+                        <div style="font-size: 0.9rem; color: #666;">총 댓글</div>
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #27ae60;" id="totalComments">0</div>
+                    </div>
                 </div>
             </div>
 
@@ -429,6 +453,14 @@
                                 <div class="grid-cell" data-day="Fri" data-time="16"></div>
                             </div>
                         </section>
+                    </div>
+                </div>
+
+                <!-- 게시판 관리 콘텐츠 -->
+                <div id="boardContent" style="display: none;">
+                    <div style="background: rgba(255, 255, 255, 0.7); padding: 2rem; border-radius: 16px;">
+                        <h2 style="margin-top: 0;">💬 전체 게시글 관리</h2>
+                        <div id="adminBoardList" class="post-list"></div>
                     </div>
                 </div>
             </div>
@@ -587,6 +619,104 @@
             // 탭 콘텐츠 표시
             document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
             document.getElementById(tabName + 'Tab').classList.add('active');
+        }
+
+        // 관리자 뷰 전환 (사용자 관리 / 게시판 관리)
+        function switchAdminView(view) {
+            // 버튼 상태 업데이트
+            const buttons = document.querySelectorAll('.user-list .tab-btn');
+            buttons.forEach((btn, idx) => {
+                if ((view === 'users' && idx === 0) || (view === 'board' && idx === 1)) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+
+            if (view === 'users') {
+                // 사용자 관리 뷰
+                document.getElementById('userListSection').style.display = 'block';
+                document.getElementById('boardStatsSection').style.display = 'none';
+                document.getElementById('noSelection').style.display = 'block';
+                document.getElementById('userContent').style.display = 'none';
+                document.getElementById('boardContent').style.display = 'none';
+            } else {
+                // 게시판 관리 뷰
+                document.getElementById('userListSection').style.display = 'none';
+                document.getElementById('boardStatsSection').style.display = 'block';
+                document.getElementById('noSelection').style.display = 'none';
+                document.getElementById('userContent').style.display = 'none';
+                document.getElementById('boardContent').style.display = 'block';
+                loadBoardManagement();
+            }
+        }
+
+        // 게시판 관리 로드
+        async function loadBoardManagement() {
+            try {
+                const response = await fetch('/api/board/posts', { credentials: 'include' });
+                const data = await response.json();
+
+                if (data.success) {
+                    // 통계 업데이트
+                    document.getElementById('totalPosts').textContent = data.posts.length;
+                    const totalComments = data.posts.reduce((sum, post) => sum + post.commentCount, 0);
+                    document.getElementById('totalComments').textContent = totalComments;
+
+                    // 게시글 목록 렌더링
+                    const boardList = document.getElementById('adminBoardList');
+                    if (data.posts.length > 0) {
+                        boardList.innerHTML = data.posts.map(post => `
+                            <div class="post-item" style="position: relative;">
+                                <div class="post-header">
+                                    <div class="post-title">${post.title}</div>
+                                    <button onclick="deletePostAdmin(${post.id})" 
+                                            style="padding: 0.3rem 0.8rem; background: #e74c3c; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem;">
+                                        삭제
+                                    </button>
+                                </div>
+                                <div class="post-meta">
+                                    <span class="post-author">${post.author} ${post.is_anonymous ? '' : `(${post.user_id})`}</span>
+                                    <span>${formatDate(post.created_at)}</span>
+                                    <span class="comment-count">💬 ${post.commentCount}</span>
+                                </div>
+                                <div style="margin-top: 0.5rem; padding: 0.8rem; background: #f9f9f9; border-radius: 6px; font-size: 0.9rem; color: #666;">
+                                    ${post.content.substring(0, 100)}${post.content.length > 100 ? '...' : ''}
+                                </div>
+                            </div>
+                        `).join('');
+                    } else {
+                        boardList.innerHTML = '<div class="empty-message">게시글이 없습니다</div>';
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to load board:', error);
+            }
+        }
+
+        // 게시글 삭제 (관리자)
+        async function deletePostAdmin(postId) {
+            if (!confirm('정말 이 게시글을 삭제하시겠습니까?')) return;
+
+            try {
+                const response = await fetch(`/api/board/posts/${postId}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    loadBoardManagement(); // 새로고침
+                }
+            } catch (error) {
+                console.error('Failed to delete post:', error);
+            }
+        }
+
+        // 날짜 포맷 함수
+        function formatDate(isoString) {
+            const date = new Date(isoString);
+            return date.toLocaleString('ko-KR');
         }
 
         async function logout() {
